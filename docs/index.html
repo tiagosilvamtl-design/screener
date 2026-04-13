@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Growth Stock Screener</title>
+<style>
+  :root {
+    --green:  #16a34a; --green-bg:  #dcfce7; --green-text: #14532d;
+    --amber:  #d97706; --amber-bg:  #fef3c7; --amber-text: #78350f;
+    --orange: #ea580c; --orange-bg: #ffedd5; --orange-text: #7c2d12;
+    --red:    #dc2626; --red-bg:    #fee2e2; --red-text:   #7f1d1d;
+    --blue:   #2563eb; --blue-bg:   #dbeafe; --blue-text:  #1e3a8a;
+    --gray:   #6b7280; --gray-bg:   #f3f4f6; --gray-text:  #1f2937;
+    --card-bg: #ffffff;
+    --page-bg: #f8fafc;
+    --border:  #e2e8f0;
+    --text:    #0f172a;
+    --muted:   #64748b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         background: var(--page-bg); color: var(--text); font-size: 14px; }
+
+  /* ── Header ── */
+  .header { background: #0f172a; color: #f8fafc; padding: 24px 32px; }
+  .header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+  .header .meta { margin-top: 8px; font-size: 13px; color: #94a3b8;
+                  display: flex; gap: 24px; flex-wrap: wrap; }
+  .header .meta span strong { color: #f1f5f9; }
+
+  /* ── Controls ── */
+  .controls { padding: 16px 32px; display: flex; gap: 12px; flex-wrap: wrap;
+              align-items: center; background: #fff; border-bottom: 1px solid var(--border); }
+  .controls label { font-size: 13px; color: var(--muted); }
+  .controls select, .controls input[type="text"] {
+    font-size: 13px; padding: 5px 10px;
+    border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+  .filter-btn { padding: 5px 14px; border-radius: 6px; border: 1px solid var(--border);
+                background: #fff; font-size: 13px; cursor: pointer; }
+  .filter-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+  .filter-btn.fav-active { background: #f59e0b; color: #fff; border-color: #f59e0b; }
+  .filter-btn:hover:not(.active):not(.fav-active) { background: #f8fafc; }
+
+  /* ── Favourite star ── */
+  .fav-btn { background: none; border: none; cursor: pointer; font-size: 22px;
+             line-height: 1; padding: 0; color: #d1d5db;
+             transition: color 0.15s, transform 0.15s; }
+  .fav-btn:hover { transform: scale(1.2); }
+  .fav-btn.starred { color: #f59e0b; }
+
+  /* ── Grid ── */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr));
+          gap: 20px; padding: 24px 32px; }
+
+  /* ── Card ── */
+  .card { background: var(--card-bg); border: 1px solid var(--border);
+          border-radius: 12px; overflow: hidden;
+          box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .card.rating-strong_buy { border-left: 4px solid var(--green); }
+  .card.rating-watch       { border-left: 4px solid var(--amber); }
+  .card.rating-monitor     { border-left: 4px solid var(--orange); }
+
+  /* Card header */
+  .card-head { padding: 16px 18px 12px; display: flex; align-items: center;
+               gap: 8px; border-bottom: 1px solid var(--border); }
+  .card-head-left { flex: 1; min-width: 0; }
+  .card-head-left .ticker { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+  .card-head-left .company { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .card-head-left .tags { display: flex; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px;
+         background: var(--gray-bg); color: var(--gray-text); font-weight: 500; }
+  .card-head-center { text-align: center; flex-shrink: 0; }
+  .card-head-right { flex-shrink: 0; display: flex; align-items: center;
+                     justify-content: flex-end; width: 40px; }
+  .score-big { font-size: 36px; font-weight: 800; line-height: 1; }
+  .score-big.green  { color: var(--green); }
+  .score-big.amber  { color: var(--amber); }
+  .score-big.orange { color: var(--orange); }
+  .score-big.red    { color: var(--red); }
+  .rating-badge { display: inline-block; margin-top: 5px; font-size: 11px;
+                  font-weight: 700; padding: 3px 10px; border-radius: 999px;
+                  letter-spacing: 0.5px; text-transform: uppercase; }
+  .badge-strong_buy { background: var(--green-bg);  color: var(--green-text); }
+  .badge-watch      { background: var(--amber-bg);  color: var(--amber-text); }
+  .badge-monitor    { background: var(--orange-bg); color: var(--orange-text); }
+
+  /* Dimensions */
+  .dimensions { padding: 14px 18px; border-bottom: 1px solid var(--border); }
+  .dim-row { margin-bottom: 10px; }
+  .dim-row:last-child { margin-bottom: 0; }
+  .dim-header { display: flex; justify-content: space-between; align-items: center;
+                margin-bottom: 4px; cursor: pointer; user-select: none; }
+  .dim-label { font-size: 12px; font-weight: 600; color: var(--text); display: flex;
+               align-items: center; gap: 6px; }
+  .dim-weight { font-size: 10px; color: var(--muted); font-weight: 400; }
+  .dim-score-num { font-size: 13px; font-weight: 700; }
+  .dim-score-num.green  { color: var(--green); }
+  .dim-score-num.amber  { color: var(--amber); }
+  .dim-score-num.orange { color: var(--orange); }
+  .dim-score-num.red    { color: var(--red); }
+  .dim-score-num.gray   { color: var(--muted); }
+
+  /* Progress bar */
+  .bar-track { height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
+  .bar-fill  { height: 100%; border-radius: 999px; }
+  .bar-green  { background: var(--green); }
+  .bar-amber  { background: var(--amber); }
+  .bar-orange { background: var(--orange); }
+  .bar-red    { background: var(--red); }
+  .bar-gray   { background: #cbd5e1; }
+
+  /* Sub-scores (collapsible) */
+  .sub-scores { display: none; margin-top: 7px; padding: 8px 10px;
+                background: var(--page-bg); border-radius: 6px;
+                border: 1px solid var(--border); }
+  .sub-scores.open { display: block; }
+  .sub-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .sub-row:last-child { margin-bottom: 0; }
+  .sub-label { font-size: 11px; color: var(--muted); width: 160px; flex-shrink: 0; }
+  .sub-bar-track { flex: 1; height: 5px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .sub-bar-fill  { height: 100%; border-radius: 999px; }
+  .sub-num { font-size: 11px; font-weight: 600; width: 32px; text-align: right; flex-shrink: 0; }
+  .sub-na { font-size: 11px; color: #94a3b8; font-style: italic; }
+  .expand-hint { font-size: 10px; color: #94a3b8; margin-left: 4px; }
+
+  /* Key metrics grid */
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr);
+             gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+  .metric-cell { text-align: center; }
+  .metric-val { font-size: 15px; font-weight: 700; }
+  .metric-val.positive { color: var(--green); }
+  .metric-val.negative { color: var(--red); }
+  .metric-val.neutral  { color: var(--text); }
+  .metric-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; text-transform: uppercase;
+                letter-spacing: 0.4px; }
+
+  /* Flags */
+  .flags { padding: 10px 18px; display: flex; flex-wrap: wrap; gap: 6px;
+           border-bottom: 1px solid var(--border); min-height: 0; }
+  .flags:empty { display: none; }
+  .flag-pill { font-size: 11px; font-weight: 500; padding: 3px 9px;
+               border-radius: 999px; white-space: nowrap; }
+  .flag-green  { background: var(--green-bg);  color: var(--green-text); }
+  .flag-amber  { background: var(--amber-bg);  color: var(--amber-text); }
+  .flag-red    { background: var(--red-bg);    color: var(--red-text); }
+  .flag-blue   { background: var(--blue-bg);   color: var(--blue-text); }
+  .flag-gray   { background: var(--gray-bg);   color: var(--gray-text); }
+
+  /* Rationale */
+  .rationale { padding: 12px 18px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+  /* Empty state */
+  .empty-state { text-align: center; padding: 60px 32px; color: var(--muted); }
+  .empty-state p { font-size: 15px; }
+
+  /* Loading */
+  #loading { text-align: center; padding: 60px; font-size: 15px; color: var(--muted); }
+
+  /* Footer */
+  footer { text-align: center; padding: 24px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div id="loading">Loading stock data…</div>
+
+<div id="app" style="display:none">
+
+  <!-- ── Header ── -->
+  <div class="header">
+    <h1>📈 Growth Stock Screener</h1>
+    <div class="meta">
+      <span>Updated: <strong id="meta-date">—</strong></span>
+      <span>Screened: <strong id="meta-total">—</strong> stocks</span>
+      <span>Strong Buy: <strong id="meta-strong">—</strong></span>
+      <span>Watch: <strong id="meta-watch">—</strong></span>
+      <span>Monitor: <strong id="meta-monitor">—</strong></span>
+      <span>Profile: <strong id="meta-profile">—</strong></span>
+    </div>
+  </div>
+
+  <!-- ── Controls ── -->
+  <div class="controls">
+    <label>Filter:</label>
+    <button class="filter-btn active" data-filter="all" onclick="setFilter('all',this)">All</button>
+    <button class="filter-btn" data-filter="strong_buy" onclick="setFilter('strong_buy',this)">Strong Buy</button>
+    <button class="filter-btn" data-filter="watch" onclick="setFilter('watch',this)">Watch</button>
+    <button class="filter-btn" data-filter="monitor" onclick="setFilter('monitor',this)">Monitor</button>
+    <button class="filter-btn" data-filter="favorites" onclick="setFilter('favorites',this)">★ Favorites</button>
+
+    <label style="margin-left:12px">Sort:</label>
+    <select id="sort-select" onchange="applyView()">
+      <option value="score">Overall Score</option>
+      <option value="name">Name</option>
+      <option value="sector">Sector</option>
+      <option value="growth">Growth Quality</option>
+      <option value="fcf">Free Cash Flow</option>
+      <option value="quality">Business Quality</option>
+      <option value="timing">Entry Timing</option>
+    </select>
+
+    <label style="margin-left:12px">Search:</label>
+    <input type="text" id="search-box" placeholder="Ticker or name…" oninput="applyView()" style="width:160px">
+
+    <label style="margin-left:12px">Sub-scores:</label>
+    <button class="filter-btn" onclick="toggleAllSubs(true)">Expand</button>
+    <button class="filter-btn" onclick="toggleAllSubs(false)">Collapse</button>
+
+    <button class="filter-btn" style="margin-left:auto" onclick="exportCSV()">⬇ Export CSV</button>
+  </div>
+
+  <!-- ── Cards grid ── -->
+  <div class="grid" id="card-grid"></div>
+  <div class="empty-state" id="empty-state" style="display:none"><p>No stocks match your filter.</p></div>
+
+</div><!-- /#app -->
+
+<footer id="footer" style="display:none">Generated by Growth Stock Screener</footer>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// Constants
+// ─────────────────────────────────────────────────────────────────────────────
+const FAV_KEY = 'screener_favorites';
+
+const DIM_LABELS = {
+  growth_quality:     'Growth Quality',
+  free_cash_flow:     'Free Cash Flow',
+  business_quality:   'Business Quality',
+  valuation:          'Valuation',
+  operating_leverage: 'Operating Leverage',
+  ownership_signals:  'Ownership Signals',
+  sentiment_momentum: 'Sentiment & Momentum',
+  entry_timing:       'Entry Timing',
+};
+
+const SUB_LABELS = {
+  revenue_growth:         'Revenue growth YoY',
+  eps_growth:             'EPS growth YoY',
+  gross_margin_trend:     'Gross margin trend',
+  rule_of_40:             'Rule of 40',
+  fcf_margin:             'FCF margin',
+  fcf_growth:             'FCF growth YoY',
+  ocf_quality:            'OCF / Net income',
+  roic:                   'ROIC',
+  gross_margin:           'Gross margin level',
+  sbc_penalty:            'SBC % revenue',
+  ev_fcf:                 'EV / FCF',
+  peg:                    'PEG ratio',
+  ev_sales:               'EV / Sales',
+  op_margin_delta:        'Op. margin Δ YoY',
+  gross_margin_delta:     'Gross margin Δ YoY',
+  insider_ownership:      'Insider ownership %',
+  insider_activity:       'Net insider buys (90d)',
+  institutional_momentum: 'Inst. ownership level',
+  news_sentiment:         'News sentiment',
+  estimate_revisions:     'Estimate revisions',
+  earnings_surprise:      'Earnings surprise avg',
+  price_vs_ma200:         'Price vs 200-day MA',
+  rsi:                    'RSI',
+  short_interest:         'Short interest %',
+  '52w_position':         '52-week range pos.',
+};
+
+const FLAG_CLASSES = {
+  'Rule of 40 ✓':               'flag-green',
+  'Rule of 40 ★ Exceptional':   'flag-green',
+  'Founder-led':                'flag-blue',
+  'Insider buying':             'flag-green',
+  'Smart money building':       'flag-blue',
+  'Consistent earnings beater': 'flag-green',
+  'Recent upgrade':             'flag-blue',
+  'Margin expanding':           'flag-green',
+  'High short interest':        'flag-red',
+  'SBC concern':                'flag-red',
+  'Earnings quality risk':      'flag-amber',
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────────────────────────────────────
+let allStocks = [];
+let activeFilter = 'all';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Favourites
+// ─────────────────────────────────────────────────────────────────────────────
+function getFavs() {
+  try { return new Set(JSON.parse(localStorage.getItem(FAV_KEY) || '[]')); }
+  catch(e) { return new Set(); }
+}
+function saveFavs(s) { localStorage.setItem(FAV_KEY, JSON.stringify([...s])); }
+
+function toggleFav(ticker) {
+  const favs = getFavs();
+  const btn  = document.getElementById('fav-' + ticker);
+  const card = btn && btn.closest('.card');
+  if (favs.has(ticker)) {
+    favs.delete(ticker);
+    if (btn)  { btn.textContent = '☆'; btn.classList.remove('starred'); }
+    if (card) card.dataset.fav = 'false';
+  } else {
+    favs.add(ticker);
+    if (btn)  { btn.textContent = '★'; btn.classList.add('starred'); }
+    if (card) card.dataset.fav = 'true';
+  }
+  saveFavs(favs);
+  if (activeFilter === 'favorites') applyView();
+}
+
+function initFavs() {
+  const favs = getFavs();
+  document.querySelectorAll('.card').forEach(card => {
+    const t   = card.dataset.ticker;
+    const btn = document.getElementById('fav-' + t);
+    if (!btn) return;
+    const starred = favs.has(t);
+    card.dataset.fav = starred ? 'true' : 'false';
+    btn.textContent  = starred ? '★' : '☆';
+    if (starred) btn.classList.add('starred'); else btn.classList.remove('starred');
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Filter / sort / search
+// ─────────────────────────────────────────────────────────────────────────────
+function setFilter(f, btn) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-btn[data-filter]').forEach(b => {
+    b.classList.remove('active', 'fav-active');
+  });
+  btn.classList.add(f === 'favorites' ? 'fav-active' : 'active');
+  applyView();
+}
+
+function applyView() {
+  const sortKey = document.getElementById('sort-select').value;
+  const query   = (document.getElementById('search-box').value || '').toLowerCase().trim();
+  const favs    = getFavs();
+
+  let stocks = allStocks.filter(s => {
+    if (s.rating === 'Skip') return false;
+    if (activeFilter === 'strong_buy' && s.rating !== 'Strong Buy') return false;
+    if (activeFilter === 'watch'      && s.rating !== 'Watch')      return false;
+    if (activeFilter === 'monitor'    && s.rating !== 'Monitor')    return false;
+    if (activeFilter === 'favorites'  && !favs.has(s.ticker))       return false;
+    if (query) {
+      const hay = ((s.ticker || '') + ' ' + (s.name || '')).toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  const sortMap = {
+    score:   s => -(s.total_score || 0),
+    name:    s =>  (s.name || s.ticker || ''),
+    sector:  s =>  (s.sector || ''),
+    growth:  s => -(s.dimensions?.growth_quality?.score || 0),
+    fcf:     s => -(s.dimensions?.free_cash_flow?.score || 0),
+    quality: s => -(s.dimensions?.business_quality?.score || 0),
+    timing:  s => -(s.dimensions?.entry_timing?.score || 0),
+  };
+  const fn = sortMap[sortKey] || sortMap.score;
+  stocks.sort((a, b) => {
+    const va = fn(a), vb = fn(b);
+    return va < vb ? -1 : va > vb ? 1 : 0;
+  });
+
+  const grid  = document.getElementById('card-grid');
+  const empty = document.getElementById('empty-state');
+  grid.innerHTML = '';
+
+  if (!stocks.length) {
+    empty.style.display = '';
+    return;
+  }
+  empty.style.display = 'none';
+  stocks.forEach(s => grid.appendChild(buildCard(s)));
+  initFavs();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Card builder
+// ─────────────────────────────────────────────────────────────────────────────
+function scoreColor(v) {
+  if (v == null) return 'gray';
+  if (v >= 72)  return 'green';
+  if (v >= 56)  return 'amber';
+  if (v >= 40)  return 'orange';
+  return 'red';
+}
+
+function barClass(v) {
+  if (v == null) return 'bar-gray';
+  if (v >= 70)  return 'bar-green';
+  if (v >= 50)  return 'bar-amber';
+  if (v >= 35)  return 'bar-orange';
+  return 'bar-red';
+}
+
+function fmtPct(v) {
+  if (v == null) return '—';
+  const pct = (v * 100).toFixed(0);
+  return pct + '%';
+}
+function fmtX(v)   { return v != null ? v.toFixed(1) + '×' : '—'; }
+function fmtRaw(v) { return v != null ? v.toFixed(1)        : '—'; }
+function pctClass(v) {
+  if (v == null) return 'neutral';
+  return v > 0 ? 'positive' : v < 0 ? 'negative' : 'neutral';
+}
+
+function e(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls)  el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+}
+function h(tag, cls, html) {
+  const el = document.createElement(tag);
+  if (cls)  el.className = cls;
+  if (html != null) el.innerHTML = html;
+  return el;
+}
+
+function buildCard(s) {
+  const ratingKey = (s.rating || '').toLowerCase().replace(' ', '_');
+  const scoreCol  = scoreColor(s.total_score);
+
+  const card = document.createElement('div');
+  card.className = `card rating-${ratingKey}`;
+  card.dataset.ticker = s.ticker;
+  card.dataset.fav    = 'false';
+
+  // ── Head ──────────────────────────────────────────────────────────────
+  const head = e('div', 'card-head');
+
+  const headLeft = e('div', 'card-head-left');
+  headLeft.appendChild(e('div', 'ticker', s.ticker));
+  headLeft.appendChild(e('div', 'company', s.name || ''));
+
+  const tags = e('div', 'tags');
+  if (s.sector)       tags.appendChild(e('span', 'tag', s.sector));
+  if (s.country)      tags.appendChild(e('span', 'tag', s.country));
+  if (s.market_cap)   tags.appendChild(e('span', 'tag', '$' + (s.market_cap / 1e9).toFixed(1) + 'B'));
+  if (s.analyst_count != null) tags.appendChild(e('span', 'tag', s.analyst_count + ' analysts'));
+  headLeft.appendChild(tags);
+
+  const headCenter = e('div', 'card-head-center');
+  const scoreBig   = e('div', `score-big ${scoreCol}`, Math.round(s.total_score || 0));
+  const badge      = e('span', `rating-badge badge-${ratingKey}`, s.rating);
+  headCenter.appendChild(scoreBig);
+  headCenter.appendChild(badge);
+
+  const headRight = e('div', 'card-head-right');
+  const favBtn = e('button', 'fav-btn', '☆');
+  favBtn.id = 'fav-' + s.ticker;
+  favBtn.title = 'Add to favorites';
+  favBtn.onclick = () => toggleFav(s.ticker);
+  headRight.appendChild(favBtn);
+
+  head.appendChild(headLeft);
+  head.appendChild(headCenter);
+  head.appendChild(headRight);
+  card.appendChild(head);
+
+  // ── Dimensions ────────────────────────────────────────────────────────
+  const dims = e('div', 'dimensions');
+  const dimEntries = Object.entries(s.dimensions || {});
+  dimEntries.forEach(([key, data]) => {
+    const ds     = data.score;
+    const bCls   = barClass(ds);
+    const numCls = ds == null ? 'gray' : ds >= 70 ? 'green' : ds >= 50 ? 'amber' : ds >= 35 ? 'orange' : 'red';
+    const dimId  = s.ticker + '_' + key;
+
+    const row = e('div', 'dim-row');
+
+    const dimHdr = e('div', 'dim-header');
+    dimHdr.onclick = () => {
+      const sub = document.getElementById(dimId);
+      if (!sub) return;
+      sub.classList.toggle('open');
+      const arrow = dimHdr.querySelector('.expand-hint');
+      if (arrow) arrow.textContent = sub.classList.contains('open') ? '▾' : '▸';
+    };
+
+    const lbl = e('span', 'dim-label');
+    lbl.appendChild(document.createTextNode(DIM_LABELS[key] || key));
+    const wgt = e('span', 'dim-weight', Math.round((data.weight || 0) * 100) + '%');
+    const arr = e('span', 'expand-hint', '▸');
+    lbl.appendChild(wgt);
+    lbl.appendChild(arr);
+
+    const num = e('span', `dim-score-num ${numCls}`, ds != null ? Math.round(ds) : '—');
+
+    dimHdr.appendChild(lbl);
+    dimHdr.appendChild(num);
+    row.appendChild(dimHdr);
+
+    const track = e('div', 'bar-track');
+    const fill  = e('div', `bar-fill ${bCls}`);
+    fill.style.width = (ds || 0) + '%';
+    track.appendChild(fill);
+    row.appendChild(track);
+
+    // Sub-scores
+    const sub = e('div', 'sub-scores');
+    sub.id = dimId;
+    Object.entries(data.subs || {}).forEach(([sk, sv]) => {
+      const subRow = e('div', 'sub-row');
+      subRow.appendChild(e('span', 'sub-label', SUB_LABELS[sk] || sk));
+      if (sv != null) {
+        const sbCls  = barClass(sv);
+        const snCls  = sv >= 70 ? 'color:var(--green)' : sv >= 50 ? 'color:var(--amber)' : sv >= 35 ? 'color:var(--orange)' : 'color:var(--red)';
+        const sTrack = e('div', 'sub-bar-track');
+        const sFill  = e('div', `sub-bar-fill ${sbCls}`);
+        sFill.style.width = sv + '%';
+        sTrack.appendChild(sFill);
+        const sNum = e('span', 'sub-num', Math.round(sv));
+        sNum.style.cssText = snCls;
+        subRow.appendChild(sTrack);
+        subRow.appendChild(sNum);
+      } else {
+        subRow.appendChild(e('span', 'sub-na', '— no data'));
+      }
+      sub.appendChild(subRow);
+    });
+    row.appendChild(sub);
+    dims.appendChild(row);
+  });
+  card.appendChild(dims);
+
+  // ── Key metrics ───────────────────────────────────────────────────────
+  const km = s.key_metrics || {};
+  const metricsEl = e('div', 'metrics');
+  function metricCell(val, fmt, lbl) {
+    let fv, cls;
+    if (val != null) {
+      if (fmt === 'pct') { fv = fmtPct(val); cls = pctClass(val); }
+      else if (fmt === 'x')  { fv = fmtX(val);   cls = 'neutral'; }
+      else                   { fv = fmtRaw(val);  cls = 'neutral'; }
+    } else { fv = '—'; cls = 'neutral'; }
+    const cell = e('div', 'metric-cell');
+    cell.appendChild(e('div', `metric-val ${cls}`, fv));
+    cell.appendChild(e('div', 'metric-lbl', lbl));
+    return cell;
+  }
+  metricsEl.appendChild(metricCell(km.revenue_growth, 'pct', 'Rev Growth'));
+  metricsEl.appendChild(metricCell(km.gross_margin,   'pct', 'Gross Margin'));
+  metricsEl.appendChild(metricCell(km.fcf_margin,     'pct', 'FCF Margin'));
+  metricsEl.appendChild(metricCell(km.roic,           'pct', 'ROIC'));
+  metricsEl.appendChild(metricCell(km.ev_fcf,         'x',   'EV/FCF'));
+  metricsEl.appendChild(metricCell(km.ev_sales,       'x',   'EV/Sales'));
+  metricsEl.appendChild(metricCell(km.price_vs_ma200, 'pct', 'vs 200-MA'));
+  metricsEl.appendChild(metricCell(km.rsi,            'raw', 'RSI'));
+  card.appendChild(metricsEl);
+
+  // ── Flags ─────────────────────────────────────────────────────────────
+  if ((s.flags || []).length) {
+    const flagsEl = e('div', 'flags');
+    s.flags.forEach(f => {
+      const pill = e('span', `flag-pill ${FLAG_CLASSES[f] || 'flag-gray'}`, f);
+      flagsEl.appendChild(pill);
+    });
+    card.appendChild(flagsEl);
+  }
+
+  // ── Rationale ─────────────────────────────────────────────────────────
+  card.appendChild(e('div', 'rationale', s.rationale || ''));
+
+  return card;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Expand / collapse sub-scores
+// ─────────────────────────────────────────────────────────────────────────────
+function toggleAllSubs(open) {
+  document.querySelectorAll('.sub-scores').forEach(el => {
+    open ? el.classList.add('open') : el.classList.remove('open');
+  });
+  document.querySelectorAll('.expand-hint').forEach(el => {
+    el.textContent = open ? '▾' : '▸';
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CSV export of favorites
+// ─────────────────────────────────────────────────────────────────────────────
+function exportCSV() {
+  const favs = getFavs();
+  const rows = allStocks.filter(s => favs.has(s.ticker));
+  if (!rows.length) { alert('No favorites starred yet.'); return; }
+
+  const header = ['Ticker', 'Name', 'Score', 'Rating', 'Sector',
+                  'Country', 'Market Cap ($B)', 'Rationale'];
+  const lines  = [header.join(',')];
+  rows.forEach(s => {
+    const cells = [
+      s.ticker,
+      '"' + (s.name    || '').replace(/"/g, '""') + '"',
+      (s.total_score || 0).toFixed(1),
+      '"' + (s.rating  || '') + '"',
+      '"' + (s.sector  || '') + '"',
+      s.country || '',
+      s.market_cap ? (s.market_cap / 1e9).toFixed(2) : '',
+      '"' + (s.rationale || '').replace(/"/g, '""') + '"',
+    ];
+    lines.push(cells.join(','));
+  });
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = 'screener_favorites.csv';
+  a.click();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Load data
+// ─────────────────────────────────────────────────────────────────────────────
+async function loadData() {
+  try {
+    const res  = await fetch('data/results.json');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+
+    allStocks = (data.stocks || []).filter(s => s.rating !== 'Skip');
+
+    // Update header meta
+    const dt = data.meta?.generated ? new Date(data.meta.generated) : null;
+    document.getElementById('meta-date').textContent =
+      dt ? dt.toLocaleString() : '—';
+    document.getElementById('meta-total').textContent =
+      data.meta?.total_screened ?? allStocks.length;
+    document.getElementById('meta-strong').textContent =
+      allStocks.filter(s => s.rating === 'Strong Buy').length;
+    document.getElementById('meta-watch').textContent =
+      allStocks.filter(s => s.rating === 'Watch').length;
+    document.getElementById('meta-monitor').textContent =
+      allStocks.filter(s => s.rating === 'Monitor').length;
+    document.getElementById('meta-profile').textContent =
+      data.meta?.risk_profile || '—';
+
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('app').style.display     = '';
+    document.getElementById('footer').style.display  = '';
+
+    applyView();
+  } catch (err) {
+    document.getElementById('loading').textContent =
+      '⚠ Could not load data/results.json — ' + err.message +
+      '. Run: python main.py --merge-all --export-json --no-html';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Boot
+// ─────────────────────────────────────────────────────────────────────────────
+loadData();
+</script>
+</body>
+</html>
